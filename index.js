@@ -32,16 +32,14 @@ app.use(express.static("public"));
 app.use(cors());
 app.use(express.json());
 
-app.use(
-    session({
-        secret: process.env.SESSION_SECRET,
-        resave: false,
-        saveUninitialized: true,
-        cookie: {
-            maxAge: 1000 * 60 * 60 * 24 * 10,
-        },
-    })
-);
+app.use(session({
+    secret: process.env.SESSION_SECRET || "lightsout-local-dev-secret-2026",
+    resave: false,
+    saveUninitialized: true,
+    cookie: {
+        maxAge: 1000 * 60 * 60 * 24 * 10,
+    },
+}));
 
 // Use express-flash middleware
 app.use(flash());
@@ -222,202 +220,27 @@ app.get("/team", (req, res) => {
     }
 });
 
-app.get("/levels", async (req, res) => {
+
+app.get("/levels", (req, res) => {
     const { id, CurrLevel } = req.query;
+    const currentLevel = parseInt(CurrLevel, 10);
+
+    if (!Number.isInteger(currentLevel)) {
+        return res.redirect("/");
+    }
 
     if (id === "0" && req.session.level > 1) {
-        req.session.level = parseInt(CurrLevel) - 1;
+        req.session.level = currentLevel - 1;
     } else if (id === "1" && req.session.level < 10) {
-        if (req.isAuthenticated()) {
-            try {
-                // Check if req.session.level3 exists in the database for the authenticated user
-                const result = await db.query(
-                    "SELECT * FROM userprogress WHERE email = $1 AND level = $2",
-                    [req.user.email, parseInt(CurrLevel)]
-                );
-
-                if (result.rows.length > 0) {
-                    req.session.level = parseInt(CurrLevel) + 1;
-                    // Level progress found in database
-                    req.session.matrixSize = matrixSizeOptions[req.session.level - 1];
-                    return res.redirect("/");
-                } else {
-                    const result = await db.query(
-                        "SELECT * FROM userprogress WHERE email = $1 AND level = (SELECT MAX(level) FROM userprogress WHERE email = $1)",
-                        [req.user.email]
-                    );
-
-                    req.session.level = result.rows[0].level + 1;
-                    req.session.matrixSize = matrixSizeOptions[req.session.level - 1];
-                    // Level progress not found in database
-                    // Send alert or handle appropriately (e.g., send a message back to the client)
-                    return res.send(`<script>
-            // Wait for DOM content to be fully loaded
-            document.addEventListener('DOMContentLoaded', function() {
-                // Function to dynamically load SweetAlert script
-                function loadSweetAlert() {
-                    const script = document.createElement('script');
-                    script.src = 'https://cdn.jsdelivr.net/npm/sweetalert2@11';
-                    script.onload = () => {
-                        // SweetAlert script loaded, now display the alert
-                        showSweetAlert();
-                    };
-                    document.head.appendChild(script);
-                }
-            
-                // Function to display SweetAlert once script is loaded
-                function showSweetAlert() {
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'Access denied!',
-                        text: 'You have NOT completed the previous level,please first complete them.',
-                        confirmButtonText: 'OK',
-                        allowOutsideClick: false, // Prevent dismissing by clicking outside
-                        customClass: {
-                            popup: 'sweetalert-popup',
-                            header: 'sweetalert-header',
-                            title: 'sweetalert-title',
-                            content: 'sweetalert-content',
-                            confirmButton: 'sweetalert-confirm-button',
-                        },
-                        showClass: {
-                            popup: 'animate__animated animate__zoomIn', // Entrance animation
-                        },
-                        hideClass: {
-                            popup: 'animate__animated animate__zoomOut', // Exit animation
-                        },
-                        backdrop: 'rgba(0,0,0,0.6) url("https://source.unsplash.com/1600x900/?nature") center center no-repeat',
-                    }).then(() => {
-                        window.location.href = "/";
-                    });
-                }
-            
-                // Check if Swal (SweetAlert) is already defined
-                if (typeof Swal === 'undefined') {
-                    // Swal is not defined, dynamically load the SweetAlert script
-                    loadSweetAlert();
-                } else {
-                    // Swal is already defined, directly show the SweetAlert
-                    showSweetAlert();
-                }
-            });
-            
-        </script>
-        
-        <style>
-            /* Custom styles for SweetAlert */
-            .sweetalert-popup {
-                border-radius: 12px;
-                box-shadow: 0px 0px 20px rgba(0, 0, 0, 0.2);
-            }
-            .sweetalert-title {
-                color: #ff6347; /* Red color for the title */
-                font-size: 24px;
-                font-weight: bold;
-            }
-            .sweetalert-content {
-                font-size: 18px;
-            }
-            .sweetalert-confirm-button {
-                background-color: #ff6347; /* Red color for the confirm button */
-                color: #fff;
-                font-weight: bold;
-                border-radius: 8px;
-                padding: 10px 20px;
-            }
-        </style>`);
-                }
-            } catch (error) {
-                console.error("Error querying database:", error);
-                res.status(500).send("Internal server error");
-            }
-        } else {
-            // req.session.level = parseInt(CurrLevel) - 1;
-            req.session.level = parseInt(CurrLevel) + 1;
-            req.session.matrixSize = matrixSizeOptions[req.session.level - 1];
-            return res.redirect("/");
-        }
+        req.session.level = currentLevel + 1;
     } else {
-        return res.send(`<script>
-        // Wait for DOM content to be fully loaded
-        document.addEventListener('DOMContentLoaded', function() {
-            // Function to dynamically load SweetAlert script
-            function loadSweetAlert() {
-                const script = document.createElement('script');
-                script.src = 'https://cdn.jsdelivr.net/npm/sweetalert2@11';
-                script.onload = () => {
-                    // SweetAlert script loaded, now display the alert
-                    showSweetAlert();
-                };
-                document.head.appendChild(script);
-            }
-        
-            // Function to display SweetAlert once script is loaded
-            function showSweetAlert() {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Crossing the Level Limit!',
-                    text: 'You have exceeded the allowed level limit. Please try correct level.',
-                    confirmButtonText: 'OK',
-                    allowOutsideClick: false, // Prevent dismissing by clicking outside
-                    customClass: {
-                        popup: 'sweetalert-popup',
-                        header: 'sweetalert-header',
-                        title: 'sweetalert-title',
-                        content: 'sweetalert-content',
-                        confirmButton: 'sweetalert-confirm-button',
-                    },
-                    showClass: {
-                        popup: 'animate__animated animate__zoomIn', // Entrance animation
-                    },
-                    hideClass: {
-                        popup: 'animate__animated animate__zoomOut', // Exit animation
-                    },
-                    backdrop: 'rgba(0,0,0,0.6) url("https://source.unsplash.com/1600x900/?nature") center center no-repeat',
-                }).then(() => {
-                    window.location.href = "/";
-                });
-            }
-        
-            // Check if Swal (SweetAlert) is already defined
-            if (typeof Swal === 'undefined') {
-                // Swal is not defined, dynamically load the SweetAlert script
-                loadSweetAlert();
-            } else {
-                // Swal is already defined, directly show the SweetAlert
-                showSweetAlert();
-            }
-        });
-        
-    </script>
-    
-    <style>
-        /* Custom styles for SweetAlert */
-        .sweetalert-popup {
-            border-radius: 12px;
-            box-shadow: 0px 0px 20px rgba(0, 0, 0, 0.2);
-        }
-        .sweetalert-title {
-            color: #ff6347; /* Red color for the title */
-            font-size: 24px;
-            font-weight: bold;
-        }
-        .sweetalert-content {
-            font-size: 18px;
-        }
-        .sweetalert-confirm-button {
-            background-color: #ff6347; /* Red color for the confirm button */
-            color: #fff;
-            font-weight: bold;
-            border-radius: 8px;
-            padding: 10px 20px;
-        }
-    </style>`);
+        return res.redirect("/");
     }
 
     req.session.matrixSize = matrixSizeOptions[req.session.level - 1];
     return res.redirect("/");
 });
+
 
 app.post("/api/toggleLights", (req, res) => {
     const { row, col } = req.body;
@@ -1017,124 +840,13 @@ app.post("/api/toggle3Lights", (req, res) => {
 });
 
 // var level3 = 1;
-app.post("/levels3", async (req, res) => {
-    console.log(req.body);
-    const { level } = req.body;
+app.post("/levels3", (req, res) => {
+    const level = parseInt(req.body.level);
 
-    console.log(level, req.session.level3);
-    if (req.isAuthenticated()) {
-        try {
-            // Check if req.session.level3 exists in the database for the authenticated user
-            const result = await db.query(
-                "SELECT * FROM userprogress3 WHERE email = $1 AND level = $2",
-                [req.user.email, level - 1]
-            );
+    req.session.level3 = level;
+    req.session.matrixSize3 = matrixSizeOptions[level - 1];
 
-            if (result.rows.length > 0) {
-                req.session.level3 = level;
-                // Level progress found in database
-                req.session.matrixSize3 = matrixSizeOptions[req.session.level3 - 1];
-                return res.redirect("/state3");
-            } else {
-                const result = await db.query(
-                    "SELECT * FROM userprogress3 WHERE email = $1 AND level = (SELECT MAX(level) FROM userprogress3 WHERE email = $1)",
-                    [req.user.email]
-                );
-
-                req.session.level3 = result.rows[0].level + 1;
-                req.session.matrixSize3 = matrixSizeOptions[req.session.level3 - 1];
-                // Level progress not found in database
-                // Send alert or handle appropriately (e.g., send a message back to the client)
-                return res.send(`<script>
-        // Wait for DOM content to be fully loaded
-        document.addEventListener('DOMContentLoaded', function() {
-            // Function to dynamically load SweetAlert script
-            function loadSweetAlert() {
-                const script = document.createElement('script');
-                script.src = 'https://cdn.jsdelivr.net/npm/sweetalert2@11';
-                script.onload = () => {
-                    // SweetAlert script loaded, now display the alert
-                    showSweetAlert();
-                };
-                document.head.appendChild(script);
-            }
-        
-            // Function to display SweetAlert once script is loaded
-            function showSweetAlert() {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Access denied!',
-                    text: 'You have NOT completed the previous level,please first complete them.',
-                    confirmButtonText: 'OK',
-                    allowOutsideClick: false, // Prevent dismissing by clicking outside
-                    customClass: {
-                        popup: 'sweetalert-popup',
-                        header: 'sweetalert-header',
-                        title: 'sweetalert-title',
-                        content: 'sweetalert-content',
-                        confirmButton: 'sweetalert-confirm-button',
-                    },
-                    showClass: {
-                        popup: 'animate__animated animate__zoomIn', // Entrance animation
-                    },
-                    hideClass: {
-                        popup: 'animate__animated animate__zoomOut', // Exit animation
-                    },
-                    backdrop: 'rgba(0,0,0,0.6) url("https://source.unsplash.com/1600x900/?nature") center center no-repeat',
-                }).then(() => {
-                    window.location.href = "/state3";
-                });
-            }
-        
-            // Check if Swal (SweetAlert) is already defined
-            if (typeof Swal === 'undefined') {
-                // Swal is not defined, dynamically load the SweetAlert script
-                loadSweetAlert();
-            } else {
-                // Swal is already defined, directly show the SweetAlert
-                showSweetAlert();
-            }
-        });
-        
-    </script>
-    
-    <style>
-        /* Custom styles for SweetAlert */
-        .sweetalert-popup {
-            border-radius: 12px;
-            box-shadow: 0px 0px 20px rgba(0, 0, 0, 0.2);
-        }
-        .sweetalert-title {
-            color: #ff6347; /* Red color for the title */
-            font-size: 24px;
-            font-weight: bold;
-        }
-        .sweetalert-content {
-            font-size: 18px;
-        }
-        .sweetalert-confirm-button {
-            background-color: #ff6347; /* Red color for the confirm button */
-            color: #fff;
-            font-weight: bold;
-            border-radius: 8px;
-            padding: 10px 20px;
-        }
-    </style>`);
-            }
-        } catch (error) {
-            console.error("Error querying database:", error);
-            res.status(500).send("Internal server error");
-        }
-    } else {
-        // User is not authenticated
-        if (req.session.level3) {
-            req.session.matrixSize3 = matrixSizeOptions[req.session.level3 - 1];
-            return res.redirect("/state3");
-        } else {
-            // Handle the case where req.session.level3 is not set (should not happen based on your existing logic)
-            return res.status(400).send("Level not specified");
-        }
-    }
+    res.redirect("/state3");
 });
 
 // 3-state lights out game ends here.
@@ -1903,7 +1615,7 @@ passport.use(
         }
     )
 );
-
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
 passport.use(
     "google",
     new GoogleStrategy(
@@ -1955,7 +1667,7 @@ passport.use(
             }
         }
     )
-);
+);}
 // GitHub authentication route
 app.get(
     "/auth/github",
@@ -1977,7 +1689,7 @@ app.get(
 // GitHub strategy configuration
 
 
-
+if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
 passport.use(
     "github",
     new GitHubStrategy(
@@ -2021,7 +1733,7 @@ passport.use(
         }
     )
 );
-
+}
 // Serialize and deserialize user
 passport.serializeUser((user, cb) => {
     cb(null, user.email); // Assuming 'id' is a unique identifier for the user
