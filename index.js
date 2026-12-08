@@ -53,15 +53,36 @@ app.use(passport.session());
 const storage = multer.memoryStorage(); // Store the file in memory
 const upload = multer({ storage: storage });
 
-const db = new pg.Client({
-    user: process.env.DB_USER,
-    host: process.env.DB_HOST,
-    database: process.env.DB_NAME,
-    password: process.env.DB_PASSWORD,
-    port: process.env.DB_PORT,
-});
 
-db.connect();
+let db = null;
+
+if (
+    process.env.DB_USER &&
+    process.env.DB_HOST &&
+    process.env.DB_NAME &&
+    process.env.DB_PASSWORD &&
+    process.env.DB_PORT
+) {
+    db = new pg.Client({
+        user: process.env.DB_USER,
+        host: process.env.DB_HOST,
+        database: process.env.DB_NAME,
+        password: process.env.DB_PASSWORD,
+        port: process.env.DB_PORT,
+    });
+
+    db.connect()
+        .then(() => console.log("PostgreSQL connected"))
+        .catch((error) => {
+            console.error("PostgreSQL connection failed:", error.message);
+            db = null;
+        });
+} else {
+    console.log("Database disabled: guest mode");
+}
+
+
+
 
 // Database code ends here
 
@@ -1137,8 +1158,7 @@ transporter.verify((error, success) => {
         console.log("TRANSPORTER READY");
     }
 });
-console.log("PASSWORD LENGTH:", process.env.E_PASSWORD?.length);
-console.log("PASSWORD RAW:", process.env.E_PASSWORD);
+
 
 
 
@@ -1955,8 +1975,7 @@ app.get(
 );
 
 // GitHub strategy configuration
-console.log("GitHub ID:", process.env.GITHUB_CLIENT_ID);
-console.log("GitHub Secret Length:", process.env.GITHUB_CLIENT_SECRET?.length);
+
 
 
 passport.use(
